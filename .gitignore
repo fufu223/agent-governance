@@ -1,0 +1,13 @@
+node_modules/
+*.tgz
+releases/
+.validation/
+.npmrc
+.env
+.env.*
+!.env.example
+*.local.yml
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,126 @@
+# Agent 治理默认策略（与具体项目无关）。
+# 项目差异写在 project.yml、project.local.yml 和 .agents/governance/overrides/*.yml，由 agent.ps1 合并。
+version: 1
+governance:
+  comments:
+    language: zh-CN
+    require_public_javadoc: true
+    require_reason_comments_for_complex_logic: true
+    forbid_empty_catch: true
+    forbid_system_out: true
+    forbid_magic_values: true
+  sql:
+    output_directory: "docs/<对应文档模块目录>"
+    package_layout: "docs/<对应文档模块目录>/sql/<change_id>/Vn"
+    delivery_manifest: "docs/<对应文档模块目录>/SQL交付清单.md"
+    one_version_one_record: true
+    preserve_existing_naming: true
+    keep_historical_files_in_place: true
+    preflight:
+      required: true
+      require_readonly_baseline: true
+      baseline_header: "AGENT-SQL-BASELINE"
+      require_session_collation: true
+      forbid_mixed_literal_collations: true
+      reject_charset_collation_mismatch: true
+      allow_dynamic_target_collation: true
+      forbidden_write_execution: true
+    generated_file_policy:
+      new_files_use_version_package: true
+      historical_files_are_not_migrated: true
+      latest_package_is_human_entrypoint: true
+  docs:
+    single_source_of_truth_doc: "docs/<对应文档模块目录>/业务文档.md"
+    in_place_update_only: true
+    forbid_broad_scanning: true
+    require_full_snapshot_backup: true
+    module_resolution:
+      registry_path: "project.modules"
+      unknown_action: "resolve_or_bootstrap"
+      ambiguous_action: "report_candidates_before_scanning"
+      allow_new_module_bootstrap: true
+      require_context_header: true
+  framework:
+    contract_required_before_code_change: true
+    direct_repository_save_requires_audit_path: true
+    transient_child_requires_explicit_persistence: true
+    adjacent_implementation_required: true
+  files:
+    # 提交范围由 .githooks/pre-commit 校验；项目可在 policy_overrides 中覆盖允许目录。
+    respect_gitignore: true
+    artifact_allowed_paths:
+      - "AGENTS.md"
+    artifact_extensions:
+      - ".md"
+      - ".sql"
+      - ".ps1"
+      - ".sh"
+      - ".bat"
+      - ".cmd"
+      - ".patch"
+      - ".diff"
+      - ".log"
+      - ".txt"
+    artifact_exempt_tracked: true
+    require_chinese_artifact_names: true
+    chinese_name_prefixes:
+      - "docs/"
+    chinese_name_exempt_prefixes: []
+    allowed_ascii_tokens:
+      - "SQL"
+      - "VO"
+      - "QC"
+      - "DTO"
+      - "ID"
+      - "HTML"
+      - "JSON"
+    forbidden_filename_patterns:
+      - "*Test.java"
+  workspace:
+    require_peer_accessible: false
+    require_docs_tracked: true
+  commit:
+    language: zh-CN
+    min_length: 3
+    max_length: 50
+    format: "<icon><type>(<scope>): <中文最小功能点>"
+    scope_pattern: "[a-z0-9][a-z0-9-]*"
+    summary_requires_chinese: true
+    require_single_scope: true
+    atomicity:
+      enforce_minimal_unit: true
+      forbid_bundled_pipeline_commits: true
+      require_distinct_table_commits: true
+      require_independent_validator_component_commits: true
+    types:
+      - icon: "✨"
+        name: "feat"
+      - icon: "🐛"
+        name: "fix"
+      - icon: "♻️"
+        name: "refactor"
+      - icon: "📝"
+        name: "docs"
+      - icon: "✅"
+        name: "test"
+      - icon: "🎨"
+        name: "style"
+      - icon: "⚡"
+        name: "perf"
+      - icon: "🔧"
+        name: "chore"
+      - icon: "🚑️"
+        name: "hotfix"
+  execution:
+    # 按任务取所需章节，SQL 提交工具读取完整原文。
+    read_full_file_by_default: false
+    progress_feedback_interval_minutes: 5
+    environment_failure_retry_limit: 2
+    second_command_timeout_seconds: 60
+    on_limit: report_to_user_and_stop
+    cleanup_task_artifacts: true
+    database_write_approval: explicit_user_only
+    leftover_artifact_globs:
+      - "_patch_*"
+      - "_tmp_*"
+      - "tmp.patch"

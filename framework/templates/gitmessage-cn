@@ -1,0 +1,5 @@
+✨feat(scope):
+
+# 格式：图标type(scope): 中文最小功能点
+# 长度：3-50 个字符；scope 使用小写英文和连字符；功能描述必须使用中文
+# 类型图标：✨feat 🐛fix ♻️refactor 📝docs ✅test 🎨style ⚡perf 🔧chore 🚑️hotfix

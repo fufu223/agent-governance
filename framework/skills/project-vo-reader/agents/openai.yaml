@@ -1,0 +1,3 @@
+interface:
+  display_name: "Project VO Reader"
+  short_description: "Read VO copies and field lists"

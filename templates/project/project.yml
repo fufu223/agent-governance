@@ -1,0 +1,40 @@
+# 项目治理配置模板。初始化时只在目标文件不存在时写入。
+schema: 1
+core:
+  version: "{{FRAMEWORK_VERSION}}"
+
+project:
+  key: "{{PROJECT_KEY}}"
+  name: "{{PROJECT_NAME}}"
+  backend_module: ""
+  backend_source: ""
+  backend_resources: ""
+  frontend_repo: ""
+  test_baseline: ""
+  required_paths:
+    - name: 文档根目录
+      path: docs
+  modules:
+  portability_tokens:
+    - "{{PROJECT_KEY}}"
+
+paths:
+  docs_root: docs
+  module_doc: "docs/{module}/业务文档.md"
+  sql_dir: "docs/{module}"
+
+peer:
+  enabled: false
+  role: frontend
+  repo: ""
+  branch: ""
+  required: false
+
+platform:
+  app_id: ""
+  tenant_code: ""
+  app_id_source: ""
+  entity_base_package: ""
+
+framework:
+  profile: generic

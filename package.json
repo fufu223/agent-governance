@@ -1,0 +1,41 @@
+{
+  "name": "@fufu223/agent-governance-framework",
+  "version": "1.2.2",
+  "description": "Agent 工程治理框架：项目初始化、规则校验、技能分发与 Git 提交检查",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fufu223/agent-governance.git"
+  },
+  "homepage": "https://github.com/fufu223/agent-governance#readme",
+  "bugs": {
+    "url": "https://github.com/fufu223/agent-governance/issues"
+  },
+  "license": "UNLICENSED",
+  "keywords": ["agent", "governance", "cli", "git-hooks", "skills"],
+  "type": "module",
+  "bin": {
+    "agent-governance": "bin/agent-governance.js"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "files": [
+    "bin/",
+    "scripts/build-framework.mjs",
+    "templates/",
+    "framework/",
+    "assets/",
+    "docs/",
+    "README.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "prepare": "node scripts/build-framework.mjs",
+    "prepack": "node scripts/build-framework.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,12 @@
+# npm 包内治理框架清单。
+schema: 1
+framework:
+  id: agent-governance
+  version: "1.2.2"
+  source:
+    type: embedded
+    path: .
+  core_path: core
+  skills_path: skills
+  templates_path: templates
+  lock_path: .agents/framework.lock.yml
