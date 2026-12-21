@@ -13,7 +13,11 @@ metadata:
 ## 生成前
 
 1. 用 `agent.ps1 module` 解析模块，读取该模块 `业务文档.md` 和一个最相近 SQL/源码实现。
-2. 只读核对目标表/元数据：优先使用 `information_schema.TABLES`、`information_schema.COLUMNS`、`SHOW CREATE TABLE`、`SHOW INDEX`；禁止 `SELECT *` 和任何写入。
+2. **只读核对目标表/元数据（强制，禁止猜列名）**：优先直接运行项目内置只读工具：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/project-vo-reader/scripts/query-vo.ps1 -Mode schema -Tables 目标表1,目标表2
+   ```
+   一次获取表排序规则、全部真实列名、类型（含 `bit(1)`）、可空、默认值、列排序规则与索引；不具备该脚本时再手工查询 `information_schema.TABLES`、`information_schema.COLUMNS`、`SHOW CREATE TABLE`、`SHOW INDEX`。禁止 `SELECT *`、禁止任何写入、禁止凭经验猜测表中是否存在某列。
 3. 明确本次 SQL 的 `change_id`、版本号、owner 表/模块、执行顺序和历史数据结论。
 4. 记录字符集和排序规则基线。不要凭经验把 `utf8mb4_0900_ai_ci`、`utf8mb4_general_ci` 或 `utf8mb4_unicode_ci` 当成全库默认。
 
@@ -55,7 +59,7 @@ ORDER BY TABLE_NAME, ORDINAL_POSITION;
 pwsh -NoProfile -File .agents/governance/entry.ps1 sql-check -Module <模块> -SqlPath <SQL文件或版本包目录>
 ```
 
-该命令只做静态检查，不连接数据库、不执行 SQL。包含文字比较的脚本不要只写 `SET NAMES utf8mb4;`，应显式声明会话排序规则；`utf8mb4` 与 `utf8_*` 排序规则不得混用，MySQL 5.7 不得使用 `*_0900_*`。
+该命令只做静态检查，不连接数据库、不执行 SQL，现已覆盖：中文命名、基线头、字符集/排序规则混用、`tb_view_column` 禁用审计列、`bit(1)` 字符串赋值，以及 `UPDATE`/`DELETE` 缺少 `WHERE` 或 `WHERE` 仅对列套函数（易在 `SQL_SAFE_UPDATES=1` 下报错）等拦截。包含文字比较的脚本不要只写 `SET NAMES utf8mb4;`，应显式声明会话排序规则；`utf8mb4` 与 `utf8_*` 排序规则不得混用，MySQL 5.7 不得使用 `*_0900_*`。`UPDATE`/`DELETE` 的 `WHERE` 条件应包含可直接命中主键或索引的裸列条件（如 `ID > 0 AND ...`），避免仅写 `WHERE IFNULL(col, 0) = 0`。
 
 ## 版本包
 

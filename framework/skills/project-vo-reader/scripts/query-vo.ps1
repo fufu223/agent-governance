@@ -1,14 +1,15 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("family", "columns", "fields")]
+    [ValidateSet("family", "columns", "fields", "schema")]
     [string]$Mode,
 
-    [Parameter(Mandatory = $true)]
     [string]$ViewCode,
 
     [string]$AppId,
 
     [string[]]$Properties = @(),
+
+    [string[]]$Tables = @(),
 
     [switch]$IncludeCopies,
 
@@ -21,7 +22,11 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$repoRoot = (Resolve-Path (Join-Path $scriptDir "..\..\..\..")).Path
+$repoRoot = if ($scriptDir -match '[\\/]node_modules[\\/]') {
+    (Get-Location).Path
+} else {
+    (Resolve-Path (Join-Path $scriptDir "..\..\..\..")).Path
+}
 
 function Get-IndentWidth {
     param([string]$Indent)
@@ -374,21 +379,35 @@ function Get-MysqlConnectorJar {
 }
 
 try {
+    $isSchemaMode = $Mode -eq "schema"
+    $tableList = @($Tables | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($isSchemaMode) {
+        if ($tableList.Count -eq 0) {
+            throw "-Mode schema requires -Tables (for example: -Tables tb_view_column,tb_question)"
+        }
+    }
+    elseif ([string]::IsNullOrWhiteSpace($ViewCode)) {
+        throw "-Mode $Mode requires -ViewCode"
+    }
+
     $configuration = Get-ProjectConfiguration -ExplicitPath $BootstrapPath
-    $resolvedAppId = Get-ApplicationId -Configuration $configuration -ExplicitAppId $AppId
+    $resolvedAppId = if ($isSchemaMode) { "" } else { Get-ApplicationId -Configuration $configuration -ExplicitAppId $AppId }
     $ds = Get-DatasourceFromConfiguration -Configuration $configuration
     $jar = Get-MysqlConnectorJar
     $javaFile = Join-Path $scriptDir "QueryVo.java"
     $classDir = Join-Path $env:TEMP "project-vo-reader"
     New-Item -ItemType Directory -Force -Path $classDir | Out-Null
     $classFile = Join-Path $classDir "QueryVo.class"
-    $needCompile = -not (Test-Path -LiteralPath $classFile) -or
-        ((Get-Item -LiteralPath $javaFile).LastWriteTimeUtc -gt (Get-Item -LiteralPath $classFile).LastWriteTimeUtc)
+    $hashFile = Join-Path $classDir "QueryVo.java.sha256"
+    $currentHash = (Get-FileHash -LiteralPath $javaFile -Algorithm SHA256).Hash
+    $cachedHash = if (Test-Path -LiteralPath $hashFile) { (Get-Content -LiteralPath $hashFile -Raw).Trim() } else { "" }
+    $needCompile = -not (Test-Path -LiteralPath $classFile) -or ($currentHash -ne $cachedHash)
     if ($needCompile) {
         & javac -encoding UTF-8 -cp $jar -d $classDir $javaFile
         if ($LASTEXITCODE -ne 0) {
             throw "javac failed"
         }
+        Set-Content -LiteralPath $hashFile -Value $currentHash -Encoding ASCII
     }
 
     $env:VO_READER_URL = $ds.Url
@@ -398,19 +417,23 @@ try {
         "-Dfile.encoding=UTF-8",
         "-cp", "$jar;$classDir",
         "QueryVo",
-        "--mode", $Mode,
-        "--view-code", $ViewCode,
-        "--app-id", $resolvedAppId
+        "--mode", $Mode
     )
-    if ($IncludeCopies) {
-        $javaArgs += "--include-copies"
+    if ($isSchemaMode) {
+        $javaArgs += @("--tables", ($tableList -join ","))
     }
-    if ($IncludeEditOption) {
-        $javaArgs += "--include-edit-option"
-    }
-    $propertyText = ($Properties | Where-Object { $_ }) -join ","
-    if ($propertyText) {
-        $javaArgs += @("--properties", $propertyText)
+    else {
+        $javaArgs += @("--view-code", $ViewCode, "--app-id", $resolvedAppId)
+        if ($IncludeCopies) {
+            $javaArgs += "--include-copies"
+        }
+        if ($IncludeEditOption) {
+            $javaArgs += "--include-edit-option"
+        }
+        $propertyText = ($Properties | Where-Object { $_ }) -join ","
+        if ($propertyText) {
+            $javaArgs += @("--properties", $propertyText)
+        }
     }
     & java @javaArgs
     $code = $LASTEXITCODE

@@ -1,8 +1,8 @@
 ---
 name: project-vo-reader
-description: 查询本仓库 FastSun VO 注册信息、复制模型和字段清单时使用。通过只读脚本查 tb_view_metadata/tb_view_column，避免通读 Base*Dto 或拉取完整 EDIT_OPETION。不生成、不执行 VO 更新 SQL。
+description: 查询本仓库 FastSun VO 注册信息、复制模型、字段清单以及物理表结构（information_schema）时使用。通过只读脚本查 tb_view_metadata/tb_view_column 与物理表列/索引基线，避免通读 Base*Dto、拉取完整 EDIT_OPETION 或凭经验猜表列名。不生成、不执行任何写入 SQL。
 metadata:
-  short-description: 只读查询 VO 源模型、复制视图和字段
+  short-description: 只读查询 VO 源模型、复制视图、字段与物理表结构
 ---
 
 # 项目 VO 只读查询
@@ -18,6 +18,7 @@ metadata:
 3. 默认只取短列：`VIEW_CODE`、`ENTITY_PROPERTY`、`COLUMN_LABEL`、`COLUMN_FIELD`、`EDIT_TYPE`、显隐/只读/必填、`COLUMN_INDEX`。
 4. 只有改查找、字典、显隐条件或 `editOption` 时，才对**指定字段**加 `-IncludeEditOption`。
 5. 用户要更新某个 VO 时，必须先跑 `-Mode family`，把源模型和全部复制视图列入更新范围后再动手。
+6. 凡是要对 VO 元数据表（`tb_view_metadata`/`tb_view_column`）或任意业务表生成 `INSERT`/`UPDATE`/`ALTER` SQL，**必须先跑 `-Mode schema -Tables <表清单>`** 核对真实物理列名、类型、排序规则与索引，严禁凭记忆或旧脚本猜测列名（例如 `tb_view_column` 不含 `CREATE_*/UPDATE_*` 审计列）。
 
 ## 禁止
 
@@ -68,9 +69,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/project-vo-re
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/project-vo-reader/scripts/query-vo.ps1 -Mode fields -ViewCode myContract -Properties contractSignatory,fpRequireClass,thirdPartyId
 ```
 
+查询物理表真实结构（表排序规则、完整列清单、类型、可空、默认值、列排序规则及索引；无需 `-ViewCode` / `-AppId`）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/project-vo-reader/scripts/query-vo.ps1 -Mode schema -Tables tb_view_metadata,tb_view_column,tb_question
+```
+
 ## 读完脚本输出后
 
 - 回答复制关系：用 `family` 的 `kind=source|copy`。
 - 回答字段是否存在：用 `columns`/`fields` 的 `ENTITY_PROPERTY`。
+- 编写任何 DDL/DML/VO SQL 前：以 `schema` 输出的真实物理列名、类型（尤其 `bit(1)`）、排序规则和索引为唯一依据；输出 `# missing_tables=...` 时立即停止并反馈，不得猜测。
 - 仍缺信息时，只读对应 Java 字段或单个 `@FastsunColumn`，不要整文件加载。
 - 连库失败时停止猜测注册表内容，改用未验证模板，并说明缺的是库里的 VO 记录，不是源码。

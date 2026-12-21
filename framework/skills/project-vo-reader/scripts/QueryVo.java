@@ -23,11 +23,24 @@ public final class QueryVo {
         String mode = arg(args, "--mode", "family").toLowerCase(Locale.ROOT);
         String viewCode = arg(args, "--view-code", "");
         String appId = arg(args, "--app-id", "");
-        if (appId.isBlank()) {
-            fail("missing --app-id; confirm the VO application ID and pass it explicitly");
-        }
-        if (viewCode.isBlank()) {
-            fail("missing --view-code");
+        List<String> tables = csvArg(args, "--tables");
+        boolean isSchemaMode = "schema".equals(mode);
+        if (isSchemaMode) {
+            if (tables.isEmpty()) {
+                fail("schema mode requires --tables");
+            }
+            for (String table : tables) {
+                if (!table.matches("[A-Za-z0-9_]+")) {
+                    fail("invalid table name: " + table);
+                }
+            }
+        } else {
+            if (appId.isBlank()) {
+                fail("missing --app-id; confirm the VO application ID and pass it explicitly");
+            }
+            if (viewCode.isBlank()) {
+                fail("missing --view-code");
+            }
         }
         String url = requiredEnv("VO_READER_URL");
         String user = requiredEnv("VO_READER_USER");
@@ -36,9 +49,6 @@ public final class QueryVo {
         boolean includeEditOption = boolArg(args, "--include-edit-option");
         List<String> properties = csvArg(args, "--properties");
 
-        if (viewCode.isBlank()) {
-            fail("missing --view-code");
-        }
         DriverManager.setLoginTimeout(8);
         try (Connection conn = DriverManager.getConnection(url, user, password)) {
             conn.setReadOnly(true);
@@ -50,6 +60,8 @@ public final class QueryVo {
                     fail("fields mode requires --properties");
                 }
                 printColumns(conn, appId, viewCode, includeCopies, includeEditOption, properties);
+            } else if (isSchemaMode) {
+                printSchema(conn, tables);
             } else {
                 fail("unknown mode: " + mode);
             }
@@ -167,6 +179,119 @@ public final class QueryVo {
             }
         }
         return codes;
+    }
+
+    /**
+     * 只读查询目标物理表的表级基线、完整列清单与索引信息（information_schema），
+     * 供生成 DDL/DML/VO SQL 前核对真实列名、类型、排序规则与安全更新条件。
+     */
+    private static void printSchema(Connection conn, List<String> tables) throws SQLException {
+        String placeholders = placeholders(tables.size());
+        Set<String> foundTables = new LinkedHashSet<>();
+
+        String tableSql = "SELECT TABLE_NAME, ENGINE, TABLE_COLLATION, TABLE_COMMENT "
+                + "FROM information_schema.TABLES "
+                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (" + placeholders + ") "
+                + "ORDER BY TABLE_NAME";
+        try (PreparedStatement ps = conn.prepareStatement(tableSql)) {
+            ps.setQueryTimeout(15);
+            bindStrings(ps, tables);
+            try (ResultSet rs = ps.executeQuery()) {
+                printTsvCaptureFirstCol(rs, "schema:tables", foundTables);
+            }
+        }
+
+        List<String> missing = new ArrayList<>();
+        for (String table : tables) {
+            boolean matched = false;
+            for (String found : foundTables) {
+                if (found.equalsIgnoreCase(table)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                missing.add(table);
+            }
+        }
+        if (!missing.isEmpty()) {
+            System.out.println("# missing_tables=" + String.join(",", missing));
+        }
+
+        String columnSql = "SELECT TABLE_NAME, ORDINAL_POSITION, COLUMN_NAME, COLUMN_TYPE, "
+                + "CHARACTER_SET_NAME, COLLATION_NAME, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLUMN_COMMENT "
+                + "FROM information_schema.COLUMNS "
+                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (" + placeholders + ") "
+                + "ORDER BY TABLE_NAME, ORDINAL_POSITION";
+        try (PreparedStatement ps = conn.prepareStatement(columnSql)) {
+            ps.setQueryTimeout(15);
+            bindStrings(ps, tables);
+            try (ResultSet rs = ps.executeQuery()) {
+                printTsv(rs, "schema:columns");
+            }
+        }
+
+        String indexSql = "SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME "
+                + "FROM information_schema.STATISTICS "
+                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (" + placeholders + ") "
+                + "ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX";
+        try (PreparedStatement ps = conn.prepareStatement(indexSql)) {
+            ps.setQueryTimeout(15);
+            bindStrings(ps, tables);
+            try (ResultSet rs = ps.executeQuery()) {
+                printTsv(rs, "schema:indexes");
+            }
+        }
+    }
+
+    private static String placeholders(int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append('?');
+        }
+        return sb.toString();
+    }
+
+    private static void bindStrings(PreparedStatement ps, List<String> values) throws SQLException {
+        for (int i = 0; i < values.size(); i++) {
+            ps.setString(i + 1, values.get(i));
+        }
+    }
+
+    private static void printTsvCaptureFirstCol(ResultSet rs, String source, Set<String> firstColValues) throws SQLException {
+        ResultSetMetaData md = rs.getMetaData();
+        int n = md.getColumnCount();
+        System.out.println("# source=" + source);
+        StringBuilder header = new StringBuilder();
+        for (int i = 1; i <= n; i++) {
+            if (i > 1) {
+                header.append('\t');
+            }
+            header.append(md.getColumnLabel(i));
+        }
+        System.out.println(header);
+        int rows = 0;
+        while (rs.next()) {
+            rows++;
+            StringBuilder line = new StringBuilder();
+            for (int i = 1; i <= n; i++) {
+                if (i > 1) {
+                    line.append('\t');
+                }
+                String value = rs.getString(i);
+                if (i == 1 && value != null) {
+                    firstColValues.add(value);
+                }
+                if (value != null) {
+                    line.append(value.replace('\t', ' ').replace('\r', ' ').replace('\n', ' '));
+                }
+            }
+            System.out.println(line);
+        }
+        System.out.println("# rows=" + rows);
     }
 
     private static void printTsv(ResultSet rs, String source) throws SQLException {

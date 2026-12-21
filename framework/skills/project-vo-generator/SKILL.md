@@ -75,7 +75,7 @@ metadata:
 
 新增表通常需要两个文件；修改已有实体字段通常需要一个实体迁移文件和一个 VO 更新文件。若某一类 SQL 不需要变更，也要在交付说明中明确写出“实体 SQL/VO SQL：不需要”，不能让用户猜测是否遗漏。
 
-- 先从仓库 SQL、配置、依赖文档、用户给出的数据库元数据中确认真实的 VO 注册表结构，包括元数据表、字段表、主键策略、审计必填列、唯一约束和明细字段是否独立存储。
+- 生成任何实体表或 VO 注册/更新 SQL 之前，**必须先运行 `project-vo-reader` 的 `-Mode schema -Tables tb_view_metadata,tb_view_column,<目标业务表>`**，以实时只读返回的物理列清单、列类型（尤其 `bit(1)`）、排序规则和索引为准，**严禁凭记忆或旧脚本猜测列名**。
 - 注册 SQL 与 Java 模型必须来自同一份模型契约。`entityName`、`className`、`packageName`、`serviceName`、`tableName`、`primaryKeys`、`metaType`、`queryType`、别名、字段名、属性名、排序号、编辑类型、关联表达式、`voName` 和 `editOption` JSON 必须和源码一致。
 - 表驱动模型仅在用户要求或仓库约定要求时提供业务表 DDL；VO 元数据和字段元数据的 INSERT 必须与业务表 DDL 分开，不能混淆实体表记录和 VO 注册记录。
 - **生成 `tb_view_metadata` 的 INSERT 语句时，`VIEW_GROUP` 字段默认填 `1`（数据库约定的"默认"分组）**。仅当用户在本次需求中明确给出其他值或要求保持 `UUID_SHORT()` 等随机风格时，才改用其他值；不要凭历史 SQL 文件使用 `UUID_SHORT()`。
@@ -110,8 +110,10 @@ metadata:
 
 SQL 应将这些值直接写入头记录，或通过语义明确的变量赋值后复用；不得因为生成脚本幂等而省略这些列。
 
-### tb_view_column.COLUMN_GROUP 默认值
+### tb_view_column 表结构硬约束与 COLUMN_GROUP 默认值
 
+- **硬约束（严禁混用头表审计列）**：`CREATE_ID`、`CREATE_USER`、`CREATE_TIME`、`UPDATE_ID`、`UPDATE_USER`、`UPDATE_TIME` 仅属于头表 `tb_view_metadata`；明细表 **`tb_view_column` 不含上述 `CREATE_*`/`UPDATE_*` 审计列**。对 `tb_view_column` 执行 `INSERT`/`UPDATE` 时，只能写入 `-Mode schema` 核对确认存在的列（更新时常见仅写目标业务列及 `DATA_VERSION`），严禁写入不存在的审计列。
+- **硬约束（`bit(1)` 数值写法）**：`EDIT_VISIBLE`、`QUERY_VISIBLE`、`READ_ONLY`、`EDIT_REQUIRED`、`SEARCH_VISIBLE`、`CAN_UPDATE` 等 `bit(1)` 列必须写数值 `0`/`1`，严禁写 `'0'`/`'1'` 字符串。
 - BaseAuditDto / BaseAuditEntity 对应的系统字段（例如 id、创建人、更新人、删除标记、auditStatus）使用 COLUMN_GROUP = 1。
 - 其他业务字段的 COLUMN_GROUP 默认留空，使用 NULL；不得把业务字段默认归入 1，也不得擅自使用 0 代替“留空”。
 - 明细字段、关联字段仍按业务字段处理，除非其属性明确属于平台系统字段。

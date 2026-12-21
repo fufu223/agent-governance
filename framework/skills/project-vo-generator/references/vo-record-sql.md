@@ -31,7 +31,7 @@
 - 终端输出不得回显完整连接 URL、用户名、密码或令牌；报告中只描述环境、表名、字段和约束等必要结果。
 - 连接失败或结果不完整时，恢复为“未验证模板”流程，不得根据经验虚构元数据字段。
 
-当前项目存在大量 `@FastsunMeta` 和 `@FastsunColumn` 声明，但尚未确认本地 VO 注册表 DDL。因此，新任务输出可执行注册 SQL 前，必须检查部署数据库或其他权威表结构。不得默认 `tb_view_metadata`、`tb_view_column`、`VIEW_METADATA`、`VIEW_COLUMN` 等名称可用，它们可能属于其他部署或项目。
+生成任何可执行 VO 注册/更新 SQL 前，**必须先运行 `project-vo-reader` 的 `-Mode schema -Tables tb_view_metadata,tb_view_column`**（或核对目标库权威 DDL），逐列确认真实的物理列名、类型、可空性与排序规则，不得凭记忆猜测或把头表列套用到明细表。
 
 ## 表结构确认后的 SQL 内容
 
@@ -46,11 +46,13 @@
 - UPDATE_ID = 1、UPDATE_USER = 'superadmin'；
 - CREATE_TIME = NOW(6)、UPDATE_TIME = NOW(6)。
 
-#### tb_view_column.COLUMN_GROUP
+#### tb_view_column 硬约束与 COLUMN_GROUP
 
-- 系统字段使用 1；
-- 业务字段使用 NULL（留空），不要使用 0 作为业务字段默认分组；
-- 生成 SQL 时必须明确区分系统字段和业务字段，不能根据字段是否隐藏、是否只读或 COLUMN_INDEX 推断系统字段。
+- **禁止写入头表审计列**：`tb_view_column` 不含 `CREATE_ID`、`CREATE_USER`、`CREATE_TIME`、`UPDATE_ID`、`UPDATE_USER`、`UPDATE_TIME` 列，禁止在 `INSERT`/`UPDATE tb_view_column` 中出现上述列名；
+- **`bit(1)` 列写数值 `0`/`1`**：禁止对 `bit(1)` 列写 `'0'`/`'1'` 字符串；
+- 系统字段的 `COLUMN_GROUP` 使用 `1`；
+- 业务字段的 `COLUMN_GROUP` 使用 `NULL`（留空），不要使用 `0` 作为业务字段默认分组；
+- 生成 SQL 时必须明确区分系统字段和业务字段，不能根据字段是否隐藏、是否只读或 `COLUMN_INDEX` 推断系统字段。
 
 
 普通持久化 VO 应生成：

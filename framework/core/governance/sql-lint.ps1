@@ -1,12 +1,15 @@
 ﻿<#
 .SYNOPSIS
-    对新生成 SQL 做静态字符集、排序规则和基线头校验。
+    对新生成 SQL 做静态字符集、排序规则、基线头及常见结构陷阱校验。
 
 .DESCRIPTION
-    该脚本不连接数据库，也不执行 SQL。它只检查新 SQL 是否声明只读核对得到的
-    字符集/排序规则基线、是否在同一文件混用不兼容字符集或排序规则，以及 MySQL
-    8.0 专属排序规则是否被错误用于低版本目标库。历史 SQL 可用 -Historical 跳过
-    基线头强制，但不应作为新脚本模板。
+    该脚本不连接数据库，也不执行 SQL。它检查新 SQL 是否声明只读核对得到的
+    字符集/排序规则基线、是否在同一文件混用不兼容字符集或排序规则、MySQL
+    8.0 专属排序规则是否被错误用于低版本目标库，以及常见高危错误：
+    1) 对 tb_view_column 写入不存在的 CREATE_*/UPDATE_* 审计列；
+    2) 对 VO 注册表 bit(1) 列写入字符串 '0'/'1'；
+    3) UPDATE/DELETE 缺少 WHERE 或 WHERE 仅含函数包裹列（易在 SQL_SAFE_UPDATES=1 下报错）。
+    历史 SQL 可用 -Historical 跳过严格拦截，但不应作为新脚本模板。
 #>
 [CmdletBinding()]
 param(
@@ -92,6 +95,146 @@ function Add-AgentSqlIssue {
         [string] $Message
     )
     $Errors.Add($Message)
+}
+
+function Split-AgentSqlStatements {
+    param([string] $Code)
+
+    $statements = New-Object System.Collections.Generic.List[string]
+    if ([string]::IsNullOrWhiteSpace($Code)) {
+        return $statements
+    }
+    $builder = New-Object System.Text.StringBuilder
+    $inSingle = $false
+    $inDouble = $false
+    for ($i = 0; $i -lt $Code.Length; $i++) {
+        $ch = $Code[$i]
+        if ($inSingle) {
+            [void]$builder.Append($ch)
+            if ($ch -eq '\' -and ($i + 1) -lt $Code.Length) {
+                $i++
+                [void]$builder.Append($Code[$i])
+            }
+            elseif ($ch -eq "'" -and ($i + 1) -lt $Code.Length -and $Code[$i + 1] -eq "'") {
+                $i++
+                [void]$builder.Append($Code[$i])
+            }
+            elseif ($ch -eq "'") {
+                $inSingle = $false
+            }
+            continue
+        }
+        if ($inDouble) {
+            [void]$builder.Append($ch)
+            if ($ch -eq '\' -and ($i + 1) -lt $Code.Length) {
+                $i++
+                [void]$builder.Append($Code[$i])
+            }
+            elseif ($ch -eq '"') {
+                $inDouble = $false
+            }
+            continue
+        }
+        if ($ch -eq "'") {
+            $inSingle = $true
+            [void]$builder.Append($ch)
+            continue
+        }
+        if ($ch -eq '"') {
+            $inDouble = $true
+            [void]$builder.Append($ch)
+            continue
+        }
+        if ($ch -eq ';') {
+            $stmt = $builder.ToString().Trim()
+            if ($stmt.Length -gt 0) {
+                $statements.Add($stmt)
+            }
+            [void]$builder.Clear()
+            continue
+        }
+        [void]$builder.Append($ch)
+    }
+    $tail = $builder.ToString().Trim()
+    if ($tail.Length -gt 0) {
+        $statements.Add($tail)
+    }
+    return $statements
+}
+
+function Test-AgentSqlSafetyRules {
+    param(
+        [string] $Code,
+        [System.Collections.Generic.List[string]] $Errors
+    )
+
+    $forbiddenViewColumnCols = @(
+        'CREATE_ID', 'CREATE_USER', 'CREATE_TIME', 'CREATE_DEPT', 'CREATE_DEPT_ID',
+        'UPDATE_ID', 'UPDATE_USER', 'UPDATE_TIME'
+    )
+    $voBitCols = @(
+        'EDIT_VISIBLE', 'QUERY_VISIBLE', 'READ_ONLY', 'EDIT_REQUIRED',
+        'SEARCH_VISIBLE', 'CAN_UPDATE', 'SOURCE_OR_NOT', 'REAL_TAG'
+    )
+
+    $statements = Split-AgentSqlStatements -Code $Code
+    foreach ($stmt in $statements) {
+        if ($stmt -match '(?is)^\s*(?:CREATE|ALTER|DROP|SELECT|SET|START|BEGIN|COMMIT|ROLLBACK|SHOW|DESCRIBE|DESC|USE|CALL|DELIMITER)\b') {
+            continue
+        }
+
+        # 1. INSERT INTO tb_view_column (col1, col2, ...) 禁止写入头表审计列
+        $insertVcMatch = [regex]::Match($stmt, '(?is)^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+\x60?tb_view_column\x60?\s*\((?<cols>[^)]+)\)')
+        if ($insertVcMatch.Success) {
+            $colsText = $insertVcMatch.Groups['cols'].Value
+            foreach ($col in $forbiddenViewColumnCols) {
+                if ($colsText -match ("(?i)(?:^|[\s,\x60])" + $col + "(?:[\s,\x60]|$)")) {
+                    Add-AgentSqlIssue -Errors $Errors -Message "tb_view_column 不存在列 $col（仅头表 tb_view_metadata 有审计列）；请先运行 project-vo-reader -Mode schema -Tables tb_view_column 核对真实列清单。"
+                }
+            }
+        }
+
+        # 2. UPDATE tb_view_column SET ... 禁止写入头表审计列
+        $updateVcMatch = [regex]::Match($stmt, '(?is)^\s*UPDATE\s+\x60?tb_view_column\x60?(?:\s+(?:AS\s+)?\x60?[A-Za-z0-9_]+\x60?)?\s+SET\s+(?<setPart>.*?)(?:\bWHERE\b|$)')
+        if ($updateVcMatch.Success) {
+            $setPart = $updateVcMatch.Groups['setPart'].Value
+            foreach ($col in $forbiddenViewColumnCols) {
+                if ($setPart -match ("(?i)(?:^|[,\s.])\x60?" + $col + "\x60?\s*=")) {
+                    Add-AgentSqlIssue -Errors $Errors -Message "UPDATE tb_view_column 误用了不存在的列 $col（仅头表 tb_view_metadata 有审计列）；请先运行 project-vo-reader -Mode schema -Tables tb_view_column 核对真实列清单。"
+                }
+            }
+        }
+
+        # 3. VO 元数据表 bit(1) 列禁止用字符串 '0'/'1' 赋值
+        if ($stmt -match '(?is)\b\x60?(?:tb_view_column|tb_view_metadata)\x60?\b' -and $stmt -match '(?is)^\s*UPDATE\b') {
+            $setMatch = [regex]::Match($stmt, '(?is)\bSET\s+(?<setPart>.*?)(?:\bWHERE\b|$)')
+            if ($setMatch.Success) {
+                $setPart = $setMatch.Groups['setPart'].Value
+                foreach ($bitCol in $voBitCols) {
+                    if ($setPart -match ("(?i)(?:^|[,\s.])\x60?" + $bitCol + "\x60?\s*=\s*'[01]'")) {
+                        Add-AgentSqlIssue -Errors $Errors -Message "VO 元数据 bit(1) 列 $bitCol 不能赋值字符串 '0'/'1'，请改为数值 0 或 1。"
+                    }
+                }
+            }
+        }
+
+        # 4. 独立 UPDATE / DELETE 必须带 WHERE，且 WHERE 不能仅由函数包裹列构成（避免 SQL_SAFE_UPDATES=1 拦截）
+        if ($stmt -match '(?is)^\s*(?:UPDATE|DELETE)\b') {
+            $whereMatch = [regex]::Match($stmt, '(?is)\bWHERE\s+(?<wherePart>.+)$')
+            if (-not $whereMatch.Success) {
+                Add-AgentSqlIssue -Errors $Errors -Message '发现缺少 WHERE 条件的 UPDATE/DELETE 语句，请补充明确的筛选条件。'
+            }
+            else {
+                $wherePart = $whereMatch.Groups['wherePart'].Value
+                $whereClean = [regex]::Replace($wherePart, "'(?:\\.|''|[^'])*'", "''")
+                $hasFuncOnCol = $whereClean -match '(?i)\b(?:IFNULL|COALESCE|LOWER|UPPER|TRIM|DATE|LEFT|RIGHT|SUBSTR|SUBSTRING)\s*\('
+                $hasBareColCond = $whereClean -match '(?i)(?:^|\b(?:AND|OR)\b|\()\s*(?:\x60?[A-Za-z_][A-Za-z0-9_]*\x60?\.)?\x60?[A-Za-z_][A-Za-z0-9_]*\x60?\s*(?:=|!=|<>|>=|<=|>|<|\bIN\b|\bBETWEEN\b|\bIS\s+(?:NOT\s+)?NULL\b)'
+                if ($hasFuncOnCol -and -not $hasBareColCond) {
+                    Add-AgentSqlIssue -Errors $Errors -Message 'UPDATE/DELETE 的 WHERE 仅包含函数包裹列条件（如 IFNULL(...)），会导致索引失效并在 SQL_SAFE_UPDATES=1 下报错；请补充主键或索引列的直接条件（如 ID > 0）。'
+                }
+            }
+        }
+    }
 }
 
 $hasAnyFailure = $false
@@ -180,6 +323,10 @@ foreach ($file in $files) {
                 Add-AgentSqlIssue -Errors $errors -Message "排序规则 $collation 需要 MySQL 8.0，模块基线声明为 MySQL $mysqlMajor。"
             }
         }
+    }
+
+    if (-not $Historical -and $facts.HasExecutableSql) {
+        Test-AgentSqlSafetyRules -Code $facts.Code -Errors $errors
     }
 
     if ($Historical -and $header.Count -eq 0 -and $facts.HasExecutableSql) {

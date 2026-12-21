@@ -1,6 +1,12 @@
 # 变更记录
 
-## 未发布：独立仓库整理
+## 1.3.0 (2026-12-21)
+
+- `project-vo-reader` 新增 `-Mode schema -Tables <表清单>` 只读物理表结构查询能力（返回 `information_schema.TABLES`/`COLUMNS`/`STATISTICS` 及缺失表提示），并改用源码 SHA256 校验重编 `.class` 缓存，彻底避免生成 SQL 时凭经验猜测列名。
+- `project-vo-generator` 与 `project-sql-governance` 补齐强约束：生成实体/VO SQL 前必须先跑 `-Mode schema` 核对真实列清单，并明确警示 `tb_view_column` 不含头表 `CREATE_*/UPDATE_*` 审计列。
+- `sql-lint.ps1`（`sql-check`）新增三项静态硬拦截：拦截 `tb_view_column` 写入不存在的审计列、拦截 VO `bit(1)` 列赋字符串 `'0'`/`'1'`、拦截 `UPDATE`/`DELETE` 缺少 `WHERE` 或 `WHERE` 仅含列函数条件（规避 `SQL_SAFE_UPDATES=1` 报错）。
+
+## 1.2.2：独立仓库整理
 
 基于既有 `1.2.2` 治理载荷整理，包版本保持不变；此记录不表示重新发布了同版本 Packages。
 
