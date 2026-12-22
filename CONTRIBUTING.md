@@ -16,6 +16,7 @@
 node --check bin/agent-governance.js
 node --check scripts/build-framework.mjs
 npm run prepare
+npm run check:links
 node bin/agent-governance.js help
 node bin/agent-governance.js version
 npm pack --dry-run

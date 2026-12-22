@@ -22,6 +22,7 @@
   "files": [
     "bin/",
     "scripts/build-framework.mjs",
+    "scripts/check-docs-links.mjs",
     "templates/",
     "framework/",
     "assets/",
@@ -32,8 +33,9 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
+    "check:links": "node scripts/check-docs-links.mjs",
     "prepare": "node scripts/build-framework.mjs",
-    "prepack": "node scripts/build-framework.mjs"
+    "prepack": "node scripts/check-docs-links.mjs && node scripts/build-framework.mjs"
   },
   "engines": {
     "node": ">=18"
