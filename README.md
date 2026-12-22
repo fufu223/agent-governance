@@ -2,7 +2,7 @@
 
 ![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-339933)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE)
-![版本](https://img.shields.io/badge/version-1.2.2-FB7299)
+![版本](https://img.shields.io/badge/version-1.4.0-FB7299)
 ![分发](https://img.shields.io/badge/registry-GitHub%20Packages-181717)
 
 面向团队业务项目的 Agent 工程治理框架。通过一套 npm 包，将项目规则、技能、SQL 检查与 Git 提交检查接入已有仓库，让 AI 从读取业务资料到生成变更、整理交付，都有可追溯的依据和可执行的校验。
@@ -76,7 +76,7 @@ npm pack --pack-destination ..
 在需要接入的业务仓库根目录安装生成的包：
 
 ```powershell
-npm install --save-dev /path/to/fufu223-agent-governance-framework-1.2.2.tgz
+npm install --save-dev /path/to/fufu223-agent-governance-framework-1.4.0.tgz
 npx agent-governance init
 npx agent-governance enable
 npx agent-governance doctor

@@ -27,7 +27,7 @@ npm pack --dry-run
 ```powershell
 git init
 npm init -y
-npm install --save-dev /path/to/fufu223-agent-governance-framework-1.2.2.tgz
+npm install --save-dev /path/to/fufu223-agent-governance-framework-1.4.0.tgz
 npx agent-governance init
 npx agent-governance init
 npx agent-governance enable

@@ -1,5 +1,10 @@
 # 变更记录
 
+## 1.4.0 (2026-12-22)
+
+- `archery-workflow` 工单标题统一携带技能来源 `【archery-workflow-skill】`、已确认的环境和应用名；`submit` 与按标题 `find` 新增 `--environment`、`--application-name` 参数，查回兼容旧标题和来源标识标题。
+- 首页架构图、执行流程图与文档导航改为显式 GitHub 地址，并补充展示公共框架层与项目层边界的治理架构图；新增文档图片、链接及标题锚点检查，打包前自动校验。
+
 ## 1.3.0 (2026-12-21)
 
 - `project-vo-reader` 新增 `-Mode schema -Tables <表清单>` 只读物理表结构查询能力（返回 `information_schema.TABLES`/`COLUMNS`/`STATISTICS` 及缺失表提示），并改用源码 SHA256 校验重编 `.class` 缓存，彻底避免生成 SQL 时凭经验猜测列名。
