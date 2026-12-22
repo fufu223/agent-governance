@@ -9,7 +9,7 @@
 
 项目提供初始化 CLI 和治理载荷。AI 助手读取项目的 `AGENTS.md` 与技能入口，PowerShell 脚本执行检查；涉及 Archery 的工单操作，需要另行配置账号、环境与授权。
 
-![治理框架执行流程](assets/治理框架执行流程.png)
+![治理框架执行流程](https://raw.githubusercontent.com/fufu223/agent-governance/main/assets/%E6%B2%BB%E7%90%86%E6%A1%86%E6%9E%B6%E6%89%A7%E8%A1%8C%E6%B5%81%E7%A8%8B.png)
 
 ## 功能特性
 
@@ -37,6 +37,8 @@
 
 ## 架构
 
+![治理框架架构：公共框架层、项目层与执行层的职责边界](https://raw.githubusercontent.com/fufu223/agent-governance/main/assets/governance-architecture.png)
+
 | 组件 | 职责 | 维护位置 |
 | --- | --- | --- |
 | CLI | 初始化、启用、自检与版本同步 | `bin/` |
@@ -45,7 +47,7 @@
 | 初始化模板 | 项目入口、配置和提交模板 | `templates/`、`framework/templates/` |
 | 业务项目 | 自有模块索引、业务文档和本地配置 | 消费项目的 `.agents/` 与 `docs/` |
 
-本仓库直接维护 `framework/`，克隆和打包无需依赖其他业务仓库。运行时配置及完整目录说明见[架构设计说明](docs/架构设计说明.md)。
+本仓库直接维护 `framework/`，克隆和打包无需依赖其他业务仓库。运行时配置及完整目录说明见[架构设计说明](https://github.com/fufu223/agent-governance/blob/main/docs/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1%E8%AF%B4%E6%98%8E.md)。
 
 ## 环境要求
 
@@ -96,7 +98,7 @@ npx agent-governance enable
 npx agent-governance doctor
 ```
 
-凭据配置在用户级 npm 配置中，不应写入项目或提交。完整接入流程见[安装与维护指南](docs/安装与维护.md)。
+凭据配置在用户级 npm 配置中，不应写入项目或提交。完整接入流程见[安装与维护指南](https://github.com/fufu223/agent-governance/blob/main/docs/%E5%AE%89%E8%A3%85%E4%B8%8E%E7%BB%B4%E6%8A%A4.md)。
 
 ## 常用命令
 
@@ -111,7 +113,7 @@ npx agent-governance doctor
 | `npx agent-governance version` | 查看 CLI 版本 |
 | `npx agent-governance help` | 查看用法 |
 
-CLI 支持 `--target <目录>` 指定目标项目。治理入口子命令和初始化选项见[命令参考](docs/架构设计说明.md#1-命令参考)。
+CLI 支持 `--target <目录>` 指定目标项目。治理入口子命令和初始化选项见[命令参考](https://github.com/fufu223/agent-governance/blob/main/docs/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1%E8%AF%B4%E6%98%8E.md#1-%E5%91%BD%E4%BB%A4%E5%8F%82%E8%80%83)。
 
 ## 使用示例
 
@@ -123,16 +125,16 @@ CLI 支持 `--target <目录>` 指定目标项目。治理入口子命令和初�
 
 > 检查这次变更是否符合项目规则，整理验证结果、待办和交付文件。
 
-具体技能入口、前置条件和交付示例见[使用说明](docs/使用说明.md)。
+具体技能入口、前置条件和交付示例见[使用说明](https://github.com/fufu223/agent-governance/blob/main/docs/%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.md)。
 
 ## 文档导航
 
 | 文档 | 适合谁 | 内容 |
 | --- | --- | --- |
-| [使用说明](docs/使用说明.md) | 日常使用者 | 中文任务示例、9 个技能、交付判断与使用边界 |
-| [安装与维护](docs/安装与维护.md) | 项目接入维护者 | 源码安装、Packages 安装、升级、卸载与排查 |
-| [架构设计说明](docs/架构设计说明.md) | 框架维护者 | 命令、配置、目录、检查机制与扩展 |
-| [已知限制](docs/已知限制.md) | 使用者与维护者 | 技能额外依赖、VO 路径迁移及验证边界 |
+| [使用说明](https://github.com/fufu223/agent-governance/blob/main/docs/%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.md) | 日常使用者 | 中文任务示例、9 个技能、交付判断与使用边界 |
+| [安装与维护](https://github.com/fufu223/agent-governance/blob/main/docs/%E5%AE%89%E8%A3%85%E4%B8%8E%E7%BB%B4%E6%8A%A4.md) | 项目接入维护者 | 源码安装、Packages 安装、升级、卸载与排查 |
+| [架构设计说明](https://github.com/fufu223/agent-governance/blob/main/docs/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1%E8%AF%B4%E6%98%8E.md) | 框架维护者 | 命令、配置、目录、检查机制与扩展 |
+| [已知限制](https://github.com/fufu223/agent-governance/blob/main/docs/%E5%B7%B2%E7%9F%A5%E9%99%90%E5%88%B6.md) | 使用者与维护者 | 技能额外依赖、VO 路径迁移及验证边界 |
 | [贡献指南](CONTRIBUTING.md) | 贡献者 | 修改范围、验证与提交要求 |
 | [变更记录](CHANGELOG.md) | 版本维护者 | 独立仓库整理内容 |
 
