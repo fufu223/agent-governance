@@ -14,6 +14,26 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
 
 
+SKILL_TITLE_PREFIX = '【archery-workflow-skill】'
+
+
+def skill_title(title, environment=None, application_name=None):
+    """组合来源、已确认的环境与应用名；无上下文时仅用于历史工单查回。"""
+    title = title.strip()
+    if not environment and not application_name:
+        return title if title.startswith(SKILL_TITLE_PREFIX) else SKILL_TITLE_PREFIX + title
+    if not environment or not application_name:
+        raise ValueError('环境与应用名必须同时提供。')
+    prefix = f'{SKILL_TITLE_PREFIX}【{environment}】{application_name} '
+    if title.startswith(prefix):
+        if not title[len(prefix):].strip():
+            raise ValueError('完整工单标题必须包含业务变更说明。')
+        return title
+    if title.startswith(SKILL_TITLE_PREFIX):
+        raise ValueError('标题中的环境或应用名与参数不符，请传业务说明或匹配的完整标题。')
+    return prefix + title
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         # 登录过期或反代跳转时停止，避免把会话发往另一站点。
@@ -146,6 +166,9 @@ class Archery:
 
     def find(self, args, sql, group_id, instance_id):
         """在可见记录里对照目标及原文，只列出候选，保留同名重复提交。"""
+        # 指定环境和应用时只匹配完整标题，避免混入其他环境同名工单。
+        titles = ({skill_title(args.title, args.environment, args.application_name)}
+                  if args.environment else {args.title, skill_title(args.title)})
         offset = 0
         while True:
             page = self.request('/sqlworkflow_list/', form={
@@ -155,15 +178,16 @@ class Archery:
             })
             rows = page['rows']
             for row in rows:
-                if (row['workflow_name'], row['group_name'], row['instance__instance_name'], row['db_name']) != (
-                        args.title, args.group, args.instance, args.database):
+                if row['workflow_name'] not in titles or (
+                        row['group_name'], row['instance__instance_name'], row['db_name']) != (
+                        args.group, args.instance, args.database):
                     continue
                 path = f"/detail/{int(row['id'])}/"
                 detail = self.detail(int(row['id']))
                 if detail.sql is None:
                     raise ValueError('工单详情缺少 SQL 原文，请在平台核对。')
                 if detail.matches_sql(sql):
-                    yield f"{self.origin}{path}  {row['create_time']}  {row['engineer_display']}  {row['status']}"
+                    yield f"{self.origin}{path}  {row['workflow_name']}  {row['create_time']}  {row['engineer_display']}  {row['status']}"
             offset += len(rows)
             if not rows or offset >= int(page['total']):
                 break
@@ -181,7 +205,9 @@ def run():
     parser.add_argument('--sql', type=Path, required=True)
     for field in ('group', 'instance', 'database'):
         parser.add_argument('--' + field, required=True)
-    parser.add_argument('--title', help='工单名称，创建时必填')
+    parser.add_argument('--title', help='工单名称，创建时必填；提交自动添加技能来源标识，查回兼容原始名称')
+    parser.add_argument('--environment', help='已确认的目标环境名称，如测试、预生产、生产；创建时必填')
+    parser.add_argument('--application-name', help='目标项目 spring.application.name 的实际值；创建时必填')
     parser.add_argument('--workflow-id', type=int, help='find 直接核对指定工单号')
     parser.add_argument('--backup', choices=['yes', 'no'], help='按项目的备份选择，创建时必填')
     parser.add_argument('--demand-url', default='')
@@ -195,6 +221,23 @@ def run():
         parser.error('创建或按名称查找工单需要 --title。')
     if args.action == 'submit' and args.backup is None:
         parser.error('submit 需要 --backup。')
+    for field in ('environment', 'application_name'):
+        value = getattr(args, field)
+        if value is not None:
+            value = value.strip()
+            if not value or any(c in value for c in ('【', '】')) or any(c.isspace() for c in value):
+                parser.error('环境与应用名必须非空，且不能含空白或标题括号。')
+            setattr(args, field, value)
+    if bool(args.environment) != bool(args.application_name):
+        parser.error('--environment 与 --application-name 必须同时提供。')
+    if args.action == 'submit' and not args.environment:
+        parser.error('submit 需要 --environment 和 --application-name。')
+    if args.title:
+        args.title = args.title.strip()
+    # 在登录与预检前确认完整标题，避免已填标题与目标上下文冲突。
+    submit_title = None
+    if args.action == 'submit':
+        submit_title = skill_title(args.title, args.environment, args.application_name)
     if args.start or args.end:
         fmt = '%Y-%m-%d %H:%M'
         if datetime.strptime(args.end, fmt) - datetime.strptime(args.start, fmt) < timedelta(hours=1):
@@ -236,7 +279,9 @@ def run():
     if args.action == 'check':
         return
 
-    workflow = {'workflow_name': args.title, 'group_id': group_id, 'instance': instance_id,
+    title = submit_title
+    print(f'提交工单标题：{title}', flush=True)
+    workflow = {'workflow_name': title, 'group_id': group_id, 'instance': instance_id,
                 'db_name': args.database, 'is_backup': args.backup == 'yes', 'demand_url': args.demand_url,
                 'run_date_start': args.start, 'run_date_end': args.end, 'is_offline_export': 0}
     # POST 没有幂等键。即使响应丢失，服务端也可能已经创建了工单。

@@ -39,11 +39,14 @@ project:
 
 ```powershell
 python scripts/workflow.py check --sql <文件> --group <资源组> --instance <实例> --database <库名>
-python scripts/workflow.py submit --sql <文件> --group <资源组> --instance <实例> --database <库名> --title <工单名> --backup yes
-python scripts/workflow.py find --sql <文件> --group <资源组> --instance <实例> --database <库名> --title <工单名>
+python scripts/workflow.py submit --sql <文件> --group <资源组> --instance <实例> --database <库名> --environment <环境> --application-name <应用名> --title <业务变更说明> --backup yes
+python scripts/workflow.py find --sql <文件> --group <资源组> --instance <实例> --database <库名> --environment <环境> --application-name <应用名> --title <业务变更说明>
 ```
 
 - `check` 仅预检。`submit` 在同一会话中核实可见目标并预检同一份 SQL，预检通过后创建工单。错误须处理；已有警告时展示具体信息，接受该警告后可传 `--accept-warnings`。可按上线要求传 `--demand-url` 及一对 `--start`、`--end` 参数。
+- `submit` 标题统一为 `【archery-workflow-skill】【环境】应用名 业务变更说明`，必须传入 `--environment` 与 `--application-name`。环境取本次已确认的目标环境（如测试、预生产、生产），不得根据库名、实例名猜测；应用名读取目标项目对应配置中 `spring.application.name` 的实际值，需解析环境覆盖或占位符，不得以仓库名替代。信息不明确时先补齐，不能用占位值提交。
+- 例如已确认环境为“测试”、应用名为 `my-app`、业务变更为“订单模块补充状态字典”时，传 `--environment 测试 --application-name my-app --title "订单模块补充状态字典"`，实际标题为 `【archery-workflow-skill】【测试】my-app 订单模块补充状态字典`；预生产同理替换为已确认的环境与应用名。已传与参数一致的完整标题时不重复添加，环境或应用名冲突时停止。标识只说明提交来源，不代表已审核或执行通过，SQL 原文保持不变。
+- `find --title` 搭配与提交时相同的 `--environment`、`--application-name`，按完整标题匹配；也可不传这两个参数，直接传完整标题精确查回。查历史工单时，不传这两个参数、传旧业务标题，可兼容无标识和仅有来源标识的旧标题。候选输出包含实际标题。`find --workflow-id` 无需环境、应用名或标题，仍按工单号核对。
 - `submit` 取得工单号后直接打开该号的详情，核对资源组、实例、数据库和 SQL 原文，一次返回链接与平台当前状态。详情暂时不可读或内容有差异时保留工单号，仅以 `find --workflow-id <工单号>` 配合原 `--sql`、`--group`、`--instance`、`--database` 复核。
 - 批量提交按清单顺序逐文件提单，保留已取得的工单号。创建结果缺少工单号时，才用 `find --title` 按目标和原文查找，核对发起人、时间与状态后再决定是否重提。审核和执行由平台流程安排。
 
